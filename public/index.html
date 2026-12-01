@@ -1018,7 +1018,7 @@ document.getElementById('invite-contact-btn').addEventListener('click', function
     }
 
     inviteStatus.textContent = "Choose a contact...";
-    window.AndroidBridge.pickContact();;
+    window.AndroidBridge.pickContact();
 
 });
 // Called by Kotlin after the user selects a phone number.
@@ -1065,7 +1065,14 @@ document.getElementById('invite-contact-btn').addEventListener('click', function
       inviteButton.disabled = false;
     }
 };
+window.openChatFromNotification = function(chatId) {
 
+    console.log("Opening chat:", chatId);
+
+    // Call your existing chat-opening function here.
+    // Example:
+    openChat(chatId);
+};
 // ====================================
 // USER MANAGEMENT PLACEHOLDERS
 // ====================================
