@@ -966,6 +966,7 @@ try{
 });
 app.post("/api/invitations", requireLogin, async (req, res, next) => {
   try {
+	console.log('Inside invitation API');
     if (!APP_BASE_URL) {
       return res.status(500).json({
         error: "APP_BASE_URL is not configured"
@@ -974,7 +975,7 @@ app.post("/api/invitations", requireLogin, async (req, res, next) => {
 
     const userId = req.session.user.id;
     const phone = String(req.body?.phone || "").trim();
-
+	console.log('Phone number is,', phone);
     if (!mongoose.isValidObjectId(userId)) {
       return res.status(401).json({
         error: "Please log in again"
@@ -1003,7 +1004,7 @@ app.post("/api/invitations", requireLogin, async (req, res, next) => {
       tokenHash,
       expiresAt
     });
-
+	console.log('Inside invitation API');
     const inviteUrl =
       `${APP_BASE_URL.replace(/\/+$/, "")}/invite/${token}`;
 
@@ -1019,12 +1020,14 @@ app.post("/api/invitations", requireLogin, async (req, res, next) => {
 import path from "path";
 // Public web page opened from an SMS invitation
 app.get("/invite/:token", (req, res) => {
+	console.log('Inside invitation API from openSms');
   res.sendFile(
     path.join(__dirname, "public", "invite.html")
   );
 });
 // Validate a public invitation link
 app.get("/api/invitations/:token", async (req, res, next) => {
+	console.log('Inside invitation validation API when user clicks on link');
   try {
     const token = req.params.token;
 
@@ -1615,7 +1618,19 @@ start().catch((err) => {
 
 //New cloudinary and multer
 const uploadToCloudinary = (file) => {
+	console.log("Cloudinary Config:", {
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key_exists: !!process.env.CLOUDINARY_API_KEY,
+    api_secret_exists: !!process.env.CLOUDINARY_API_SECRET
+});
+console.log("Cloudinary configured:", {
+    cloud_name: cloudinary.config().cloud_name,
+    api_key_exists: !!cloudinary.config().api_key,
+    api_secret_exists: !!cloudinary.config().api_secret
+});
   return new Promise((resolve, reject) => {
+	console.log("Cloudinary upload started");
+	//console.log("Buffer size:", buffer.length);
     const publicId =
       Date.now() + '-' +
       file.originalname.replace(/[^a-zA-Z0-9.]/g, '_');
@@ -1628,21 +1643,24 @@ const uploadToCloudinary = (file) => {
       },
       (error, result) => {
         if (error) {
-          return reject(error);
+			console.error("Cloudinary upload failed:", error);
+			return reject(error);
         }
-
+		console.log("Cloudinary upload completed:", result.secure_url);
+		console.log(result);
         resolve(result);
       }
     );
-
+	stream.on("error", error => {
+		console.error("Upload stream error:", error);
+		reject(error);
+    });
+	
     stream.end(file.buffer);
   });
 };
 
-app.post(
-  '/api/upload',
-  requireLogin,
-  (req, res) => {
+app.post('/api/upload', requireLogin, (req, res) => {
 
     upload.single('file')(req, res, async (err) => {
 
@@ -1662,12 +1680,11 @@ app.post(
             error: 'No file uploaded'
           });
         }
-
+		console.log('Inside cloudinary upload');
         // Upload file to Cloudinary
         const result = await uploadToCloudinary(req.file);
 
-        console.log('Cloudinary upload successful');
-
+        console.log('Cloudinary upload successful',result);
         return res.json({
           success: true,
           fileUrl: result.secure_url,
