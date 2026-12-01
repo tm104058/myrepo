@@ -1022,10 +1022,40 @@ document.getElementById('invite-contact-btn').addEventListener('click', function
 
 });
 // Called by Kotlin after the user selects a phone number.
-  window.onNativeContactSelected = async function (phone) {
+  window.onNativeContactSelected = async function (contact) {
     inviteButton.disabled = true;
     inviteStatus.textContent = "Creating invitation...";
+	const phoneNumbers = contact.phoneNumbers;
 
+    if (!phoneNumbers || phoneNumbers.length === 0) {
+        inviteStatus.textContent = "No phone numbers found.";
+        return;
+    }
+
+    if (phoneNumbers.length === 1) {
+        await sendInvitation(phoneNumbers[0]);
+        return;
+    }
+
+    const selectedPhone = prompt(
+        "Select phone number for " + contact.name + ":\n\n" +
+        phoneNumbers.map((phone, index) =>
+            (index + 1) + ". " + phone
+        ).join("\n") +
+        "\n\nEnter number (1-" + phoneNumbers.length + ")"
+    );
+
+    const index = Number(selectedPhone) - 1;
+
+    if (
+        selectedPhone === null ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= phoneNumbers.length
+    ) {
+        return;
+    }
+	const phone = selectedPhone;
     try {
       const response = await fetch("/api/invitations", {
         method: "POST",
@@ -1065,13 +1095,13 @@ document.getElementById('invite-contact-btn').addEventListener('click', function
       inviteButton.disabled = false;
     }
 };
-window.openChatFromNotification = function(chatId) {
+window.openChatFromNotification = function(chatId, name, type) {
 
     console.log("Opening chat:", chatId);
 
     // Call your existing chat-opening function here.
     // Example:
-    openChat(chatId);
+    openChat(name, type);
 };
 // ====================================
 // USER MANAGEMENT PLACEHOLDERS
