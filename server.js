@@ -6,16 +6,21 @@ import express from "express";
 import * as http from "http";
 import mongoose from "mongoose";
 import session from "express-session";
-//const MongoStore = require("connect-mongo");
-import bcrypt from "bcrypt";
 import { Server } from "socket.io";
+
+import crypto from "crypto";
+import bcrypt from "bcrypt";
+
+
 import MongoStoreModule from "connect-mongo";
-const MongoStore = MongoStoreModule.default || MongoStoreModule;
+
 //File transfer
+import cloudinary from "./config/cloudinary.js";
 import multer from 'multer';
 
+const MongoStore = MongoStoreModule.default || MongoStoreModule;
 
-//const { CloudinaryStorage } = require('multer-storage-cloudinary');
+
 const storage = multer.memoryStorage();
 const upload = multer({
     storage,
@@ -23,7 +28,7 @@ const upload = multer({
         fileSize: 25 * 1024 * 1024 //25 MB
     }
 });
-import cloudinary from "./config/cloudinary.js";
+
 
 const APP_BASE_URL = process.env.APP_BASE_URL;
 
@@ -83,8 +88,7 @@ const userSchema = new mongoose.Schema({
 
 const User = mongoose.model("User", userSchema);
 
-//MyTest
-import crypto from "crypto";
+
 
 const invitationSchema = new mongoose.Schema({
   invitedBy: {
@@ -479,7 +483,8 @@ async function sendMessageNotification({
                         data: {
                             senderName: String(senderName),
                             message: String(message).slice(0, 1000),
-                            chatId: String(chatId)
+                            chatId: String(chatId),
+							type: notificationType
                         },
 
                         android: {
@@ -521,7 +526,6 @@ async function sendMessageNotification({
 }
 // --------    NotificationService JS part   END------------
 
-const router = express.Router();
 
 app.post("/api/devices/register", async (req, res) => {
 
@@ -564,17 +568,7 @@ app.post("/api/devices/register", async (req, res) => {
             }
         );
 		console.log("Device saved:", savedDevice._id);
-		/*await User.updateOne(
-            { _id: userId },
-            {
-                $addToSet: {
-                    fcmTokens: {
-                        token,
-                        platform
-                    }
-                }
-            }
-        );*/
+
 		
         return res.json({
             success: true,
@@ -595,7 +589,6 @@ app.post("/api/devices/register", async (req, res) => {
 
 // -------- FIREBASE NOTIFICATION END-------------
 
-//MyTest
 app.post("/api/createGroups", verifyAdmin, async(req, res, next) => {
 try{
 	const { name, members = [] } = req.body;
@@ -668,22 +661,7 @@ app.post("/api/sendMessageToContact/:contactId", requireLogin, async(req, res, n
 			message: message.content,
 			chatId: message.id
 		});
-		// Update latest message reference
 
-		// Update contact with latest 5 messages---Need to be developed
-		/*await groupsModel.findByIdAndUpdate(groupId, {
-		  $push: {
-			recentMessages: {
-			  $each: [message._id],
-			  $slice: -5,
-			},
-		  },
-		  $set: {
-			lastMessage: message._id,
-			lastMessageAt: message.createdAt
-		}
-		});
-		*/
 		
 		res.status(201).json({
 		success: true,
@@ -1351,7 +1329,6 @@ io.use((socket, next) => {
   next();
 });
 //TEMp END-------------->
-const rooms = new Set(['general', 'random']);
 const usersInRooms = new Map();
 const typingUsers = new Map();
 io.on("connection", (socket) => {
@@ -1395,13 +1372,6 @@ io.on("connection", (socket) => {
 	// Join a room ---      Start
 	socket.on('join room', (room) => {
 		
-		// Leave all rooms except the default one
-		socket.rooms.forEach(r => {
-			if (r !== socket.id) {
-				cleanupRoom(r);
-			}
-		});
-
 		// Initialize user data for the room
 		if (!usersInRooms.has(room)) {
 			usersInRooms.set(room, new Map());
@@ -1429,14 +1399,6 @@ io.on("connection", (socket) => {
 	});
 	// Join a room ---      End
 	
-	
-	// Handle room creation
-	socket.on('create room', (roomName) => {
-		if (!rooms.has(roomName)) {
-			rooms.add(roomName);
-			io.emit('room created', roomName);
-		}
-	});
 	
 	//JOIN NEW CONTACT SOCKET  ---- Start
 
@@ -1553,16 +1515,7 @@ io.on("connection", (socket) => {
 		});
 		
 	});
-	/*function updateUserList(room) {
-		const users = Array.from(usersInRooms.get(room)?.values() || []);
-		io.to(room).emit('user list', {
-			room: room,
-			users: users.map(u => ({
-				username: u.username,
-				isTyping: typingUsers.get(room)?.has(u.username) || false
-			}))
-		});
-	}*/
+
 	function updateUserList(room) {
 
     const roomUsers = usersInRooms.get(room);

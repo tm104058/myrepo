@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chat Application</title>
     <link rel="stylesheet" href="chatapp.css">
-
     <style>
         [hidden] {
             display: none !important;
@@ -76,7 +75,7 @@
     </style>
 </head>
 
-<body>
+<body>	
 <section id="auth">
 
         <h2>Welcome to ChatSpace</h2>
@@ -118,7 +117,6 @@
 		<button id="logout">Log out</button>
         <div class="sidebar-header">
             <h2>Chats</h2><div align="right">Logged in as <strong id="currentUser"></strong></div>
-            <!--<button id="create-room-btn" title="Create group">＋</button>-->
         </div>
 
         <!-- Search -->
@@ -161,75 +159,54 @@
 
         <!-- Actual chat window -->
         <section id="chat-window" hidden>
-
             <header id="chat-header">
                 <div class="chat-header-content">
-				<button id="back-room-btn" class="mobile-back-btn">
-				&#8592; Back
-			</button>
+				<button id="back-room-btn" class="mobile-back-btn">&#8592; Back</button>
 					<div class="chat-header-info">
 						<h3 id="active-chat-name"></h3>
 						<small id="active-chat-status"></small>
 					</div>
+					<button id="voiceCallBtn" class="voice-call-btn" type="button" aria-label="Start voice call">
+						<span>☎</span>
+						Voice Call
+					</button>
 					<button id="delete-room-btn" title="Delete group" align="right">Delete</button>
                 </div>
             </header>
-
             <!-- Messages -->
             <ul id="messages"></ul>
-
             <!-- Typing indicator -->
-            <div id="typing-indicator"></div>
-
+            <div id="typing-indicator"></div
             <!-- Message form -->
             <form id="form">
-
                 <button id="upload-btn"
                         type="button"
                         title="Upload file">＋</button>
-
                 <input type="file"
                        id="file-input"
                        hidden>
-
                 <input type="text"
                        id="input"
                        autocomplete="off"
                        placeholder="Type a message..."
                        maxlength="2000"
                        required>
-
                 <button type="submit">Send</button>
-
             </form>
-
         </section>
-
     </main>
-
 </section>
-
-
 <!-- CREATE GROUP DIALOG -->
 <section id="create-group-dialog" hidden>
-
     <div class="dialog-content">
-
         <h3>Create New Group</h3>
-
         <input type="text"
                id="new-room"
                placeholder="Enter group name">
-
         <button id="save-room-btn">Create</button>
         <button id="cancel-room-btn">Cancel</button>
-
     </div>
-
 </section>
-
-
-
 <section id="invite-section">
 
     <h2>Invite a friend</h2>
@@ -240,11 +217,7 @@
 
 </section>
 
-
-
 <section id="admin-section" hidden>
-<!-- USER MANAGEMENT 
-<section id="user-management">-->
 
     <p>Total Users: <span id="totalUsers">0</span></p>
 
@@ -276,10 +249,8 @@
         </table>
 
     </div>
-
-
-<p id="invite-status" role="status"></p>
-<p id="message"></p>
+	<p id="invite-status" role="status"></p>
+	<p id="message"></p>
 </section>
 <script src="/socket.io/socket.io.js"></script>
 <script>
@@ -329,6 +300,7 @@ let typingTimeout;
 let joinedGroupUsers = new Set();
 //--------------AUTHENTICATION
 const socket = io({ autoConnect: false });
+
 const usernameInput = document.getElementById("username");
 const passwordInput = document.getElementById("password");
 document.getElementById("login").onclick = () => {
@@ -634,7 +606,6 @@ roomList.addEventListener('click', async function(e) {
 	
 	document.getElementById("add-user-to-room").textContent = "Add to " + group.textContent.trim();
 	if (isMobileBrowser()){// || window.innerWidth <= 768) {
-	console.log('Which browser detected?');
 		document.querySelector('.chat-app').classList.add('chat-open');
 		document.getElementById('chat-sidebar').hidden = true;
 
@@ -662,7 +633,6 @@ contactList.addEventListener('click', async function(e) {
     selectedContactId = contact.id;
 	console.log('selected contact is: ', selectedContactId);
 	if (isMobileBrowser()){// || window.innerWidth <= 768) {
-	console.log('Which browser detected?');
 		document.querySelector('.chat-app').classList.add('chat-open');
 		document.getElementById('chat-sidebar').hidden = true;
 
@@ -930,7 +900,10 @@ uploadBtn.addEventListener('click', function() {
 fileInput.addEventListener('change', async (event) => {
 	const file = event.target.files[0];
 	if (!file) return;
-
+	if (file.size === 0) {
+		alert('File is empty');
+		return;
+	}
 	// Prepare form data
 	const formData = new FormData();
 	formData.append('file', file);
@@ -957,31 +930,49 @@ fileInput.addEventListener('change', async (event) => {
 		if (!response.ok || !data.success) {
 		  throw new Error(data.error || 'Upload failed.');
 		}
+		console.log(data);
 		if (data.success) {
 			fileMsgToChat = data.fileName + ' sent at url ' + data.fileUrl;
+/*if (currentChat.type == 'private') {
+	 socket.emit('private message', {
+		username: currentUsername,
+		message: messageInput.value,
+		conversationType: currentChat.type,
+		replyTo: replyToString,
+	 });
+	}*/
+	 
+		if (socket.connected) {
+			  const isGroup = currentChat?.type === 'group';
+			  const isPrivate = currentChat?.type === 'private';
 
-			if (socket.connected) {
-				socket.timeout(10000).emit("chat message",{
+			  if (!isGroup && !isPrivate) return;
+
+			  const eventName = isGroup ? 'chat message' : 'private message';
+
+			  const payload = {
 				username: currentUsername,
-				messageType: 'group',
+				conversationType: currentChat.type,
 				message: fileMsgToChat,
-				room: String(selectedGroupId)
-				},
-				(err, response) => {
-					if (err) {
-						console.error("Server timeout or no acknowledgment:", err);
-						return;
-					}
+				room: isGroup ? String(selectedGroupId) : null,
+				replyTo: isPrivate ? String(selectedContactId) : null,
+			  };
 
-					if (response?.success) {
-						console.log("Message successfully processed");
-					} else {
-						console.error("Server rejected message:", response?.error);
-						alert(response?.error || "Failed to send message");
-					}
+			  socket.timeout(10000).emit(eventName, payload, (err, response) => {
+				if (err) {
+				  console.error('Server timeout or no acknowledgment:', err);
+				  return;
 				}
-				);	
-			} else {
+
+				if (response?.success) {
+				  console.log('Message successfully processed');
+				} else {
+				  console.error('Server rejected message:', response?.error);
+				  alert(response?.error || 'Failed to send message');
+				}
+			  });
+			}
+			 else {
 				console.error("Socket disconnected");
 				alert("You are offline. Please reconnect and try again.");
 			}
@@ -996,11 +987,6 @@ fileInput.addEventListener('change', async (event) => {
 		fileInput.value = ''; 
 	}
 });
-
-
-
-
-
 
 // ====================================
 // INVITE CONTACT
@@ -1356,10 +1342,10 @@ async function getGroupMessages(selectedGroupId){
 		if (!response.ok) {
 			throw new Error(data.message || "Failed to fetch messages");
 		}
-		console.log('sucess', response);
+		//console.log('sucess', response);
 		if (data.success) {
 			messages.innerHTML = "";
-			console.log('Each data message', data.messages);
+			//console.log('Each data message', data.messages);
 			data.messages.forEach(message => {
 				showGroupMessage({
 					//username: message.sender.id, Need to fix
