@@ -1,2 +1,8 @@
+# Dependency
 node_modules/
+
+# Environment Variables
 .env
+
+# Firebase service account credentials
+serviceAccountKey.json

@@ -14,6 +14,10 @@ const MongoStore = MongoStoreModule.default || MongoStoreModule;
 //File transfer
 import multer from 'multer';
 
+//Calling 
+import callRoutes from "./routes/callRoutes.js";
+
+
 
 //const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const storage = multer.memoryStorage();
@@ -323,7 +327,7 @@ const sessionMiddleware = session({
 });
 
 app.use(sessionMiddleware);
-
+app.use("/api/calls", callRoutes);
 
 
 // Share the Express session with Socket.IO.
@@ -479,7 +483,8 @@ async function sendMessageNotification({
                         data: {
                             senderName: String(senderName),
                             message: String(message).slice(0, 1000),
-                            chatId: String(chatId)
+                            chatId: String(chatId),
+							type: notificationType
                         },
 
                         android: {
@@ -522,6 +527,31 @@ async function sendMessageNotification({
 // --------    NotificationService JS part   END------------
 
 const router = express.Router();
+
+app.get('/api/calls/ice-servers', (req, res) => {
+  const TURN_URL = process.env.METERED_DOMAIN;//"turn:your-turn-server.com:3478";
+  const USERNAME = process.env.METERED_APP_NAME;//"your-username";
+  const SECRET = process.env.METERED_API_KEY;//"your-shared-secret";
+  
+  // Generate an expiry time (e.g., 24 hours from now)
+  const expiry = Math.floor(Date.now() / 1000) + 86400;
+  const username = `${expiry}:${USERNAME}`;
+  
+  // Create HMAC-SHA1 signature
+  const signature = crypto.createHmac('sha1', SECRET)
+    .update(username)
+    .digest('base64');
+
+  res.json({
+    iceServers: [
+      {
+        urls: [TURN_URL],
+        username: username,
+        credential: signature
+      }
+    ]
+  });
+});
 
 app.post("/api/devices/register", async (req, res) => {
 

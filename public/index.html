@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chat Application</title>
     <link rel="stylesheet" href="chatapp.css">
-
+	<link rel="stylesheet" href="calling.css">
     <style>
         [hidden] {
             display: none !important;
@@ -171,6 +171,10 @@
 						<h3 id="active-chat-name"></h3>
 						<small id="active-chat-status"></small>
 					</div>
+					<button id="voiceCallBtn" class="voice-call-btn" type="button" aria-label="Start voice call">
+						<span>☎</span>
+						Voice Call
+					</button>
 					<button id="delete-room-btn" title="Delete group" align="right">Delete</button>
                 </div>
             </header>
@@ -281,7 +285,70 @@
 <p id="invite-status" role="status"></p>
 <p id="message"></p>
 </section>
+<section>
+<!-- Incoming call dialog -->
+<div id="incomingCall" class="call-overlay hidden">
+    <div class="call-card">
+
+        <div class="call-avatar">👤</div>
+
+        <h2 id="incomingCallerName">Incoming call</h2>
+
+        <p>Incoming voice call...</p>
+
+        <div class="call-actions">
+
+            <button id="acceptCallBtn" class="accept-btn">
+                Accept
+            </button>
+
+            <button id="rejectCallBtn" class="reject-btn">
+                Reject
+            </button>
+
+        </div>
+    </div>
+</div>
+
+<!-- Active call dialog -->
+<div id="activeCall" class="call-overlay hidden">
+    <div class="call-card">
+
+        <div class="call-avatar">👤</div>
+
+        <h2 id="activeCallName">Voice Call</h2>
+
+        <p id="callStatus">Connecting...</p>
+
+        <h3 id="callTimer">00:00</h3>
+
+        <div class="call-actions">
+
+            <button id="muteBtn" class="mute-btn">
+                Mute
+            </button>
+
+            <button id="endCallBtn" class="reject-btn">
+                End Call
+            </button>
+
+        </div>
+    </div>
+</div>
+
+<!-- Remote audio -->
+<audio id="remoteAudio" autoplay></audio>
+</section>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/js/calling.js"></script>
+<div id="metered-frame"></div>
+<script src="https://cdn.metered.ca/sdk/frame/1.4.3/sdk-frame.min.js"></script>
+<script>
+  var frame = new MeteredFrame();
+  frame.init({
+    roomURL: "tm104058.metered.live/yabugwgi4u",
+  }, document.getElementById("metered-frame"));
+</script>
 <script>
 
 // ====================================
@@ -329,6 +396,9 @@ let typingTimeout;
 let joinedGroupUsers = new Set();
 //--------------AUTHENTICATION
 const socket = io({ autoConnect: false });
+/*window.chatSocket = io({
+    withCredentials: true
+});*/
 const usernameInput = document.getElementById("username");
 const passwordInput = document.getElementById("password");
 document.getElementById("login").onclick = () => {
