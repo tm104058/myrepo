@@ -657,6 +657,7 @@ app.post("/api/sendMessageToContact/:contactId", requireLogin, async(req, res, n
 		
 		await sendMessageNotification({
 			receiverId: replyTo,
+			notificationType: "private",
 			senderName: message.senderUsername,
 			message: message.content,
 			chatId: message.id
