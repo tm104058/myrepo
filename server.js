@@ -437,12 +437,12 @@ async function sendMessageNotification({
     message,
     chatId
 }) {
-	//console.log("Inside sendMessageNotification-->");
-	//console.log("receiverId-->", receiverId);
-	//console.log("senderName-->", senderName);
-	//console.log("message-->", message);
-	//console.log("chatId-->", chatId);
-	//console.log("notificationType-->", notificationType);
+	console.log("Inside sendMessageNotification-->");
+	console.log("receiverId-->", receiverId);
+	console.log("senderName-->", senderName);
+	console.log("message-->", message);
+	console.log("chatId-->", chatId);
+	console.log("notificationType-->", notificationType);
     try {
 		let devices = [];
 		if(notificationType == 'group'){
