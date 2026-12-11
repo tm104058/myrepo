@@ -2,12 +2,19 @@
 	/*const socket = io({
 		withCredentials: true
 	});*/
-	const socket = window.chatSocket;
+	const socket = io();
+
+	window.chatSocket = socket;
+	//const socket = window.chatSocket;
 	const app = document.getElementById("chat-app");
 
-	const receiverId = app.dataset.otherUserId;
-	const conversationId = app.dataset.conversationId;
-
+	//const receiverId = app.dataset.selectedContactId;//'6af1783d74028514342be627';
+	//app.dataset.selectedContactId;
+	//const conversationId = app.dataset.conversationId;
+//indivisual-contact active
+	//const receiverId = document.getElementById("selectedContactId").textContent.trim();
+	//const receiverId = contact.dataset.contact;
+	//console.log('selected contact is, ', receiverId); // user1
 	const remoteAudio = document.getElementById("remoteAudio");
 
 	const incomingCall = document.getElementById("incomingCall");
@@ -33,20 +40,50 @@
 
 	// Metered credentials are obtained before starting a call.
 	let iceServers = null;
-
-	async function loadIceServers() {
-
-		const response = await fetch("/api/calls/ice-servers", {
-			credentials: "same-origin"
+	async function createCredentials() {
+		const response = await fetch("/create-turn-credential", {
+		//const response = await fetch("/api/calls/create-turn-credential", {
+			method: "POST",
+			credentials: "same-origin",
+			headers: {
+                "Accept": "application/json"
+            }
 		});
-
+		console.log("ICE API Status:", response.status);
+		//const responseText = await response.text();
+		console.log("ICE API Response:", response);
 		if (!response.ok) {
-			throw new Error("Unable to load ICE servers");
+			throw new Error("Unable to create ICE credentials");
 		}
 
 		const data = await response.json();
+		console.log('data-->', data);
+	}
+	async function loadIceServers() {
+
+		const response = await fetch("/ice-servers", {///api/calls
+			method: "GET",
+			credentials: "same-origin",
+			headers: {
+                "Accept": "application/json"
+            }
+			
+		});
+		const data = await response.json();
+		console.log("ICE API Status:", response.status);
+		//const responseText = await response.text();
+		//console.log("ICE API Response:", responseText);
+		if (!response.ok) {
+			throw new Error("Unable to load ICE servers");
+		}
+		if (!Array.isArray(data.iceServers) ||
+			data.iceServers.length === 0) {
+			throw new Error("No ICE servers available");
+		}
+		//const data = await response.json();
 
 		iceServers = data.iceServers;
+		console.log("ICE servers loaded:", iceServers);
 	}
 
 	// Create WebRTC connection
@@ -132,35 +169,66 @@
 
 	// Start outgoing call
 	$("voiceCallBtn").addEventListener("click", async () => {
-	alert('Clicked--');
+	//alert('Clicked--');
+	const receiverId = document.getElementById("selectedContactId").textContent.trim();
 		try {
-
+			console.log("2. Socket:", socket);
+			console.log("3. Socket connected:", socket?.connected);
+			if (!socket || !socket.connected) {
+				throw new Error("Socket.IO is not connected");
+			}
+			console.log("4. Receiver ID:", receiverId);
+			//console.log("5. Conversation ID:", conversationId);
+			if (!receiverId){// || !) {
+				throw new Error("Receiver ID is missing");
+			}
+			//if (!conversationId){// || !conversationId) {
+			//	throw new Error("Conversation ID is missing");
+			//}
+			await createCredentials();
 			if (!iceServers) {
 				await loadIceServers();
 			}
-
+			console.log("6. ICE servers loaded");
 			await getMicrophone();
-
+			console.log("7. Microphone permission granted");
+			console.log("Socket connected:", socket.connected);
+console.log("Socket ID:", socket.id);
 			const response = await new Promise(resolve => {
-
+				if (!socket.connected) {
+					reject(new Error("Socket is not connected"));
+					return;
+				}
 				socket.emit("call:initiate", {
 					receiverId,
-					conversationId
-				}, resolve);
+					//conversationId
+				}, (response) => {
+					console.log("8. Server acknowledgment:", response);
+
+					if (!response?.success) {
+						console.error(
+							"Call initiation failed:",
+							response?.error
+						);
+
+						cleanupCall();
+						alert(response?.error || "Call failed");
+						return;
+					}
+
+					currentCallId = response.callId;
+
+					console.log("9. Call ID:", currentCallId);
+
+					showActiveCall("Calling...");
+					resolve(response);
+				});
 
 			});
 
-			if (!response?.success) {
-				throw new Error(response?.error || "Call failed");
-			}
-
-			currentCallId = response.callId;
-
-			showActiveCall("Calling...");
-
 		} catch (error) {
 
-			console.error(error);
+			console.error('Outgoing call error:', error);
 
 			alert(error.message);
 
@@ -178,11 +246,14 @@
 		$("incomingCallerName").textContent = "Incoming voice call";
 
 		incomingCall.classList.remove("hidden");
+		console.log("Incoming Call Data:", incomingCallData);
+		console.log("Current Call ID:", currentCallId);
 	});
 
 	// Accept incoming call
 	$("acceptCallBtn").addEventListener("click", async () => {
-
+	console.log('Clicked accept button');
+	alert('accept button clicked');
 		try {
 
 			if (!incomingCallData) return;

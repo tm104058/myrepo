@@ -13,10 +13,10 @@ import MongoStoreModule from "connect-mongo";
 const MongoStore = MongoStoreModule.default || MongoStoreModule;
 //File transfer
 import multer from 'multer';
-
+import Call from "./config/Call.js";
 //Calling 
 import callRoutes from "./routes/callRoutes.js";
-
+//import registerCallSocket from "./sockets/callSocket.js";
 
 
 //const { CloudinaryStorage } = require('multer-storage-cloudinary');
@@ -327,7 +327,6 @@ const sessionMiddleware = session({
 });
 
 app.use(sessionMiddleware);
-app.use("/api/calls", callRoutes);
 
 
 // Share the Express session with Socket.IO.
@@ -527,32 +526,282 @@ async function sendMessageNotification({
 // --------    NotificationService JS part   END------------
 
 const router = express.Router();
-
-app.get('/api/calls/ice-servers', (req, res) => {
-  const TURN_URL = process.env.METERED_DOMAIN;//"turn:your-turn-server.com:3478";
-  const USERNAME = process.env.METERED_APP_NAME;//"your-username";
-  const SECRET = process.env.METERED_API_KEY;//"your-shared-secret";
-  
-  // Generate an expiry time (e.g., 24 hours from now)
-  const expiry = Math.floor(Date.now() / 1000) + 86400;
-  const username = `${expiry}:${USERNAME}`;
-  
-  // Create HMAC-SHA1 signature
-  const signature = crypto.createHmac('sha1', SECRET)
-    .update(username)
-    .digest('base64');
-
-  res.json({
-    iceServers: [
-      {
-        urls: [TURN_URL],
-        username: username,
-        credential: signature
-      }
-    ]
-  });
+const turnCredentialSchema = new mongoose.Schema({
+    apiKey: {
+        type: String,
+        required: true
+    },
+    createdAt: {
+        type: Date,
+        default: Date.now
+    },
+    expiresAt: {
+        type: Date,
+        required: true
+    }
 });
 
+const TurnCredential = mongoose.model(
+    "TurnCredential",
+    turnCredentialSchema
+);
+app.post("/create-turn-credential", async (req, res) => {
+    try {
+        console.log("Create credentials started");
+
+        const EXPIRY_SECONDS = 86400;
+
+        // Find existing valid credentials
+        let credential = await TurnCredential.findOne({
+            expiresAt: {
+                $gt: new Date(Date.now() + 5 * 60 * 1000)
+            }
+        }).sort({ createdAt: -1 });
+
+        // Reuse existing credentials
+        if (credential) {
+            console.log("Using existing TURN credentials");
+
+            return res.json({
+                success: true,
+                reused: true
+            });
+        }
+
+        const domain = process.env.METERED_DOMAIN;
+        const secretKey = process.env.METERED_API_KEY;
+
+        if (!domain || !secretKey) {
+            return res.status(500).json({
+                success: false,
+                message: "Metered configuration missing"
+            });
+        }
+
+        console.log("Creating new Metered credentials");
+
+        const response = await fetch(
+            `${domain}/api/v1/turn/credential?secretKey=${encodeURIComponent(secretKey)}`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    expiryInSeconds: EXPIRY_SECONDS,
+                    label: "nodejs-chat-app"
+                })
+            }
+        );
+
+        const responseText = await response.text();
+
+        if (!response.ok) {
+            console.error("Metered error:", responseText);
+
+            return res.status(response.status).json({
+                success: false,
+                message: "Failed to create TURN credentials"
+            });
+        }
+
+        const data = JSON.parse(responseText);
+
+        if (!data.apiKey) {
+            throw new Error("Metered API key missing");
+        }
+
+        credential = await TurnCredential.create({
+            apiKey: data.apiKey,
+            expiresAt: new Date(
+                Date.now() + EXPIRY_SECONDS * 1000
+            )
+        });
+
+        console.log("New TURN credentials saved");
+
+        return res.json({
+            success: true,
+            reused: false
+        });
+
+    } catch (error) {
+        console.error("TURN credential error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+});
+
+app.get("/ice-servers", async (req, res) => {
+
+    console.log("Loading ICE servers");
+
+    try {
+        const domain = process.env.METERED_DOMAIN;
+
+        // Find valid stored credentials
+        const credential = await TurnCredential.findOne({
+            expiresAt: {
+                $gt: new Date(Date.now() + 5 * 60 * 1000)
+            }
+        }).sort({ createdAt: -1 });
+
+        if (!credential) {
+            return res.status(503).json({
+                success: false,
+                message: "TURN credentials missing or expired"
+            });
+        }
+
+        if (!domain) {
+            return res.status(500).json({
+                message: "Metered domain missing"
+            });
+        }
+
+        const response = await fetch(
+            `${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(credential.apiKey)}`
+        );
+
+        const responseText = await response.text();
+
+        console.log("Metered HTTP Status:", response.status);
+
+        if (!response.ok) {
+            console.error("Metered response:", responseText);
+
+            return res.status(502).json({
+                success: false,
+                message: "Failed to retrieve ICE servers"
+            });
+        }
+
+        const data = JSON.parse(responseText);
+
+        const iceServers = Array.isArray(data)
+            ? data
+            : data.iceServers;
+
+        if (!Array.isArray(iceServers) || iceServers.length === 0) {
+            throw new Error("Invalid ICE server configuration");
+        }
+
+        return res.json({
+            success: true,
+            iceServers
+        });
+
+    } catch (error) {
+        console.error("ICE server error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load ICE servers"
+        });
+    }
+});
+
+
+/*
+app.post("/create-turn-credential", async (req, res) => {
+    try {
+        const domain = process.env.METERED_DOMAIN;
+        const secretKey = process.env.METERED_API_KEY;
+		console.log('Inside metered API');
+        if (!domain || !secretKey) {
+            return res.status(500).json({
+                message: "Metered configuration missing"
+            });
+        }
+
+        const response = await fetch(
+            `${domain}/api/v1/turn/credential?secretKey=${encodeURIComponent(secretKey)}`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    expiryInSeconds: 86400,
+                    label: "nodejs-chat-app"
+                })
+            }
+        );
+
+        const data = await response.json();
+		console.log('Response from metered server,', data);
+        if (!response.ok) {
+            console.error("Metered error:", data);
+
+            return res.status(response.status).json({
+                message: "Failed to create TURN credential",
+                details: data
+            });
+        }
+
+        return res.json({
+            success: true,
+            username: data.username,
+            password: data.password,
+            apiKey: data.apiKey
+        });
+
+    } catch (error) {
+        console.error("TURN credential error:", error);
+
+        return res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+});
+
+
+app.get("/ice-servers", async (req, res) => {
+    try {
+        const domain = process.env.METERED_DOMAIN;
+
+        // Retrieve the stored API key for your active credential.
+        // Do not create a new credential on every call.
+        const apiKey = process.env.METERED_TURN_API_KEY;
+
+        if (!domain  || !apiKey) {
+            return res.status(503).json({
+                message: "TURN credential is not configured"
+            });
+        }
+
+        const response = await fetch(
+            `${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`
+        );
+
+        //const data = await response.json();
+		const responseText = await response.text();
+		console.log("Metered HTTP Status:", response.status);
+        console.log("Metered Response:", responseText);
+        if (!response.ok) {
+            return res.status(response.status).json(data);
+        }
+		const data = JSON.parse(responseText);
+
+        console.log("Metered ICE configuration:", data);
+
+        return res.json({
+            iceServers: Array.isArray(data) ? data : data.iceServers
+        });
+
+    } catch (error) {
+        console.error("ICE server error:", error);
+
+        return res.status(500).json({
+            message: "Unable to load ICE servers"
+        });
+    }
+});
+
+*/
 app.post("/api/devices/register", async (req, res) => {
 
     try {
@@ -856,7 +1105,7 @@ app.get("/api/contact/:contactId/getMessages", requireLogin, async (req, res) =>
                 message: "Conversations not found or access denied"
             });
         }
-		console.log('inside fetch contact mesg-->');
+		//console.log('inside fetch contact mesg-->');
 		console.log(group.content);
         return res.status(200).json({
             success: true,
@@ -1384,6 +1633,11 @@ io.use((socket, next) => {
 const rooms = new Set(['general', 'random']);
 const usersInRooms = new Map();
 const typingUsers = new Map();
+	// One active socket per user in this basic implementation.
+	const onlineUsers = new Map();
+
+	// Active call records in this server process.
+	const activeCalls = new Map();
 io.on("connection", (socket) => {
 	
 	// Remove a socket from a room and its tracking collections
@@ -1572,7 +1826,7 @@ io.on("connection", (socket) => {
 	});
 
 	// Handle disconnection
-	socket.on('disconnect', () => {
+	/*socket.on('disconnect', () => {
 		
 		// Remove user from all rooms
 		Array.from(usersInRooms.entries()).forEach((room) => {
@@ -1582,7 +1836,7 @@ io.on("connection", (socket) => {
 			}
 		});
 		
-	});
+	});*/
 	/*function updateUserList(room) {
 		const users = Array.from(usersInRooms.get(room)?.values() || []);
 		io.to(room).emit('user list', {
@@ -1595,22 +1849,289 @@ io.on("connection", (socket) => {
 	}*/
 	function updateUserList(room) {
 
-    const roomUsers = usersInRooms.get(room);
+		const roomUsers = usersInRooms.get(room);
 
-    const users = roomUsers
-        ? Array.from(roomUsers.entries()).map(([socketId, user]) => ({
-            username: user.username,
-            userId: user.userId || user.id,
-            isTyping: typingUsers.get(room)?.has(socketId) || false
-        }))
-        : [];
+		const users = roomUsers
+			? Array.from(roomUsers.entries()).map(([socketId, user]) => ({
+				username: user.username,
+				userId: user.userId || user.id,
+				isTyping: typingUsers.get(room)?.has(socketId) || false
+			}))
+			: [];
 
-    io.to(room).emit("user list", {
-        room: room,
-        users: users
+		io.to(room).emit("user list", {
+			room: room,
+			users: users
+		});
+	}
+	
+	
+	//------------- TEST ----------------
+
+	const userId = socket.data.user.id;
+	//console.log(socket);
+	if (!userId) {
+            console.error("Socket connected without authenticated user");
+            //socket.disconnect(true);
+            return;
+        }
+    // Each user joins their private notification room.
+    const userRoom = `user:${userId}`;
+
+    socket.join(userRoom);
+    onlineUsers.set(userId, socket.id);
+
+    console.log("Calling socket connected:", userId);
+
+    function isParticipant(call, id) {
+      return (
+        call &&
+        (
+          call.caller.toString() === id ||
+          call.receiver.toString() === id
+        )
+      );
+    }
+
+    function otherParticipant(call, id) {
+      return call.caller.toString() === id
+        ? call.receiver.toString()
+        : call.caller.toString();
+    }
+
+    function emitToUser(id, event, payload) {
+      io.to(`user:${id}`).emit(event, payload);
+    }
+
+    // Initiate call
+    socket.on("call:initiate", async (data, ack = () => {}) => {
+		console.log('Inside call:initiate-->');
+      try {
+        const { receiverId } = data || {};//,conversationId
+		onlineUsers.set(receiverId, socket.id);
+        if (//!conversationId ||
+          !receiverId || 
+		  receiverId === userId
+        ) {
+          return ack({ error: "Invalid call request" });
+        }
+
+        // IMPORTANT:
+        // Verify conversation membership and that these
+        // two users are allowed to call each other.
+        // Implement this using your existing Conversation model.
+
+        const receiverSocket = onlineUsers.get(receiverId);
+
+        if (!receiverSocket) {
+          return ack({ error: "User is offline" });
+        }
+
+        const callerBusy = [...activeCalls.values()].some(
+          c => c.caller === userId || c.receiver === userId
+        );
+
+        const receiverBusy = [...activeCalls.values()].some(
+          c => c.caller === receiverId || c.receiver === receiverId
+        );
+
+        if (callerBusy || receiverBusy) {
+          return ack({ error: "User is busy" });
+        }
+
+        const call = await Call.create({
+          caller: userId,
+          receiver: receiverId,
+          //conversation: conversationId,
+          status: "ringing"
+        });
+
+        const callId = call._id.toString();
+
+        activeCalls.set(callId, {
+          callId,
+          caller: userId,
+          receiver: receiverId,
+          //conversationId,
+          status: "ringing"
+        });
+		
+		console.log('activeCalls initiate-->', activeCalls);
+        emitToUser(receiverId, "call:incoming", {
+          callId,
+          callerId: userId,
+          //conversationId
+        });
+
+        ack({ success: true, callId });
+
+      } catch (error) {
+        console.error(error);
+        ack({ error: "Unable to initiate call" });
+      }
     });
 
-}
+    // Accept call
+    socket.on("call:accept", async ({ callId }, ack = () => {}) => {
+      try {
+		console.log('activeCalls accept-->', activeCalls);
+        const call = activeCalls.get(callId);
+		console.log('call.receiver->', call.receiver);
+		console.log(call);
+		console.log('userId->', userId);
+		console.log('call.status->', call.status);
+        if (
+          !call ||
+          call.receiver !== userId ||
+          call.status !== "ringing"
+        ) {
+          return ack({ error: "Invalid call" });
+        }
+
+        call.status = "accepted";
+        call.startedAt = new Date();
+		
+        await Call.updateOne(
+          { _id: callId, receiver: userId, status: "ringing" },
+          {
+            $set: {
+              status: "accepted",
+              startedAt: new Date()
+            }
+          }
+        );
+
+        emitToUser(call.caller, "call:accepted", { callId });
+
+        ack({ success: true });
+
+      } catch (error) {
+        console.error(error);
+        ack({ error: "Unable to accept call" });
+      }
+    });
+
+    // Reject call
+    socket.on("call:reject", async ({ callId }, ack = () => {}) => {
+      try {
+        const call = activeCalls.get(callId);
+
+        if (!call || call.receiver !== userId) {
+          return ack({ error: "Invalid call" });
+        }
+
+        await Call.updateOne(
+          { _id: callId, receiver: userId, status: "ringing" },
+          { $set: { status: "rejected", endedAt: new Date() } }
+        );
+
+        emitToUser(call.caller, "call:rejected", { callId });
+
+        activeCalls.delete(callId);
+
+        ack({ success: true });
+
+      } catch (error) {
+        console.error(error);
+        ack({ error: "Unable to reject call" });
+      }
+    });
+
+    // Relay SDP offer/answer and ICE candidates.
+    const relayEvents = [
+      "call:offer",
+      "call:answer",
+      "call:ice-candidate"
+    ];
+
+    for (const event of relayEvents) {
+      socket.on(event, (data, ack = () => {}) => {
+        const { callId, payload } = data || {};
+        const call = activeCalls.get(callId);
+
+        if (
+          !call ||
+          call.status !== "accepted" ||
+          !isParticipant(call, userId) ||
+          !payload
+        ) {
+          return ack({ error: "Unauthorized signaling" });
+        }
+
+        const targetId = otherParticipant(call, userId);
+
+        emitToUser(targetId, event, {
+          callId,
+          payload
+        });
+
+        ack({ success: true });
+      });
+    }
+
+    // End call
+    socket.on("call:end", async ({ callId }, ack = () => {}) => {
+      try {
+        const call = activeCalls.get(callId);
+
+        if (!call || !isParticipant(call, userId)) {
+          return ack({ error: "Invalid call" });
+        }
+
+        const endedAt = new Date();
+
+        const startedAt = call.startedAt;
+
+        const duration = startedAt
+          ? Math.floor((endedAt - startedAt) / 1000)
+          : 0;
+
+        await Call.updateOne(
+          {
+            _id: callId,
+            status: { $in: ["ringing", "accepted"] }
+          },
+          {
+            $set: {
+              status: "ended",
+              endedAt,
+              duration
+            }
+          }
+        );
+
+        emitToUser(
+          otherParticipant(call, userId),
+          "call:ended",
+          { callId, duration }
+        );
+
+        activeCalls.delete(callId);
+
+        ack({ success: true });
+
+      } catch (error) {
+        console.error(error);
+        ack({ error: "Unable to end call" });
+      }
+    });
+
+    // Disconnect
+	// Handle disconnection
+	socket.on('disconnect', () => {
+		if (onlineUsers.get(userId) === socket.id) {
+        onlineUsers.delete(userId);
+      }
+		// Remove user from all rooms
+		Array.from(usersInRooms.entries()).forEach((room) => {
+			if (usersInRooms.get(room)?.has(socket.id)) {
+				cleanupRoom(room);
+				updateUserList(room);
+			}
+		});
+		
+	});
+	
 });
 
 // Generic error handler; don't expose internal details to clients.
@@ -1622,6 +2143,8 @@ app.use((err, req, res, next) => {
     error: "Server error"
   });
 });
+app.use("/api/calls", callRoutes);
+console.log("Call routes registered");
 
 async function start() {
 	try {
@@ -1774,3 +2297,19 @@ app.get(
     }
   }
 );
+//
+
+
+//module.exports = (io) => {
+//export default function registerCallSocket(io) {
+//	if (!io) {
+//        throw new Error("Socket.IO instance is missing");
+//    }
+//  io.on("connection", (socket) => {
+
+    
+
+//  });
+//};
+
+

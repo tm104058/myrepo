@@ -210,7 +210,7 @@
         </section>
 
     </main>
-
+<div id="selectedContactId" hidden>
 </section>
 
 
@@ -287,49 +287,59 @@
 </section>
 <section>
 <!-- Incoming call dialog -->
+
 <div id="incomingCall" class="call-overlay hidden">
-    <div class="call-card">
+    <div class="call-card incoming-card">
 
-        <div class="call-avatar">👤</div>
+        <div class="call-label">INCOMING VOICE CALL</div>
 
-        <h2 id="incomingCallerName">Incoming call</h2>
+        <div class="call-avatar" id="incomingAvatar">👤</div>
 
-        <p>Incoming voice call...</p>
+        <h2 id="incomingCallerName">Caller Name</h2>
+        <p class="call-subtitle">is calling you...</p>
 
         <div class="call-actions">
-
-            <button id="acceptCallBtn" class="accept-btn">
-                Accept
+            <button id="rejectCallBtn" class="call-control reject-btn"
+                    aria-label="Reject call">
+                <span>✕</span>
+                <small>Decline</small>
             </button>
 
-            <button id="rejectCallBtn" class="reject-btn">
-                Reject
+            <button id="acceptCallBtn" class="call-control accept-btn"
+                    aria-label="Accept call">
+                <span>☎</span>
+                <small>Accept</small>
             </button>
-
         </div>
     </div>
 </div>
 
-<!-- Active call dialog -->
+<!-- Active call -->
 <div id="activeCall" class="call-overlay hidden">
-    <div class="call-card">
+    <div class="call-card active-card">
 
-        <div class="call-avatar">👤</div>
+        <div class="call-label">VOICE CALL</div>
 
-        <h2 id="activeCallName">Voice Call</h2>
+        <div class="call-avatar active-avatar">👤</div>
 
-        <p id="callStatus">Connecting...</p>
+        <h2 id="activeCallName">User Name</h2>
+
+        <p id="callStatus" class="call-subtitle">
+            Connecting...
+        </p>
 
         <h3 id="callTimer">00:00</h3>
 
-        <div class="call-actions">
+        <div class="call-actions active-actions">
 
-            <button id="muteBtn" class="mute-btn">
-                Mute
+            <button id="muteBtn" class="call-control mute-btn">
+                <span>🎙</span>
+                <small>Mute</small>
             </button>
 
-            <button id="endCallBtn" class="reject-btn">
-                End Call
+            <button id="endCallBtn" class="call-control reject-btn">
+                <span>✕</span>
+                <small>End Call</small>
             </button>
 
         </div>
@@ -337,17 +347,19 @@
 </div>
 
 <!-- Remote audio -->
-<audio id="remoteAudio" autoplay></audio>
+<audio id="remoteAudio" autoplay playsinline></audio>
+
 </section>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/calling.js"></script>
 <div id="metered-frame"></div>
 <script src="https://cdn.metered.ca/sdk/frame/1.4.3/sdk-frame.min.js"></script>
 <script>
-  var frame = new MeteredFrame();
-  frame.init({
-    roomURL: "tm104058.metered.live/yabugwgi4u",
-  }, document.getElementById("metered-frame"));
+ // var frame = new MeteredFrame();
+ // frame.init({
+ //   roomURL: "tm104058.metered.live/yabugwgi4u",
+ // }, document.getElementById("metered-frame"));
+ console.log('Delete this');
 </script>
 <script>
 
@@ -730,6 +742,7 @@ contactList.addEventListener('click', async function(e) {
     if (!contact) return;
 	contact.classList.add('active');
     selectedContactId = contact.id;
+	document.getElementById('selectedContactId').textContent = selectedContactId;
 	console.log('selected contact is: ', selectedContactId);
 	if (isMobileBrowser()){// || window.innerWidth <= 768) {
 	console.log('Which browser detected?');
@@ -1405,7 +1418,7 @@ async function addtoroom(){
 
 async function getGroupMessages(selectedGroupId){
 	try {
-		console.log('Inside getChatMessages function of type, ', currentChat.type);
+		//console.log('Inside getChatMessages function of type, ', currentChat.type);
 		let apiString = `/api/group/${selectedGroupId}/getMessages`;
 		let roomString = String(selectedGroupId);
 		let replyToString = null;

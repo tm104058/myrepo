@@ -1,4 +1,4 @@
-
+/*
 .call-overlay {
     position: fixed;
     inset: 0;
@@ -53,15 +53,7 @@
     margin-top: 25px;
 }
 
-.call-actions button,
-.voice-call-btn {
-    border: none;
-    padding: 12px 20px;
-    border-radius: 25px;
 
-    cursor: pointer;
-    font-weight: 600;
-}
 
 .accept-btn {
     background: #16a34a;
@@ -78,10 +70,6 @@
     color: #111;
 }
 
-.voice-call-btn {
-    background: #16a34a;
-    color: white;
-}
 
 #callTimer {
     font-size: 28px;
@@ -91,5 +79,183 @@
 @media (max-width: 480px) {
     .call-card {
         width: calc(100% - 48px);
+    }
+}*/
+
+/* Voice call header button */
+.voice-call-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 25px;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.voice-call-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 18px #6366f155;
+}
+
+/* Overlay */
+.call-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(5, 10, 25, 0.88);
+    backdrop-filter: blur(12px);
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* Main card */
+.call-card {
+    width: 100%;
+    max-width: 390px;
+    padding: 35px 25px;
+    border-radius: 28px;
+    text-align: center;
+    color: white;
+    background: linear-gradient(160deg, #1e293b, #111827);
+    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow: 0 20px 70px rgba(0,0,0,0.5);
+    animation: callAppear 0.3s ease;
+}
+
+@keyframes callAppear {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.call-label {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: #a5b4fc;
+    font-weight: 700;
+    margin-bottom: 30px;
+}
+
+.call-avatar {
+    width: 105px;
+    height: 105px;
+    margin: 0 auto 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48px;
+    background: linear-gradient(135deg, #6366f1, #a855f7);
+    border: 4px solid rgba(255,255,255,0.15);
+    box-shadow: 0 0 35px #6366f155;
+}
+
+.active-avatar {
+    animation: avatarPulse 2s infinite;
+}
+
+@keyframes avatarPulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 #818cf866;
+    }
+    50% {
+        box-shadow: 0 0 0 18px #818cf800;
+    }
+}
+
+.call-card h2 {
+    font-size: 24px;
+    margin: 10px 0;
+}
+
+.call-subtitle {
+    color: #94a3b8;
+    font-size: 14px;
+}
+
+#callTimer {
+    font-size: 30px;
+    letter-spacing: 3px;
+    margin: 28px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Action buttons */
+.call-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 35px;
+    margin-top: 35px;
+}
+
+.call-control {
+    width: 68px;
+    height: 68px;
+    border: none;
+    border-radius: 50%;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    transition: 0.2s ease;
+}
+
+.call-control span {
+    font-size: 23px;
+}
+
+.call-control small {
+    font-size: 10px;
+}
+
+.call-control:hover {
+    transform: scale(1.08);
+}
+
+.accept-btn {
+    background: #16a34a;
+}
+
+.reject-btn {
+    background: #ef4444;
+}
+
+.mute-btn {
+    background: #475569;
+}
+
+.mute-btn.muted {
+    background: #6366f1;
+}
+
+@media (max-width: 480px) {
+    .call-card {
+        max-width: 340px;
+        padding: 30px 20px;
+    }
+
+    .voice-call-btn {
+        padding: 9px 12px;
+        font-size: 12px;
     }
 }
